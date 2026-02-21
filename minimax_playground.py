@@ -289,8 +289,12 @@ class App:
         self._update(None)
 
     def _build_figure(self):
-        self.fig = plt.figure(figsize=(12, 7))
+        self.fig = plt.figure(figsize=(13, 8), facecolor=COLORS["bg"])
         self.fig.canvas.manager.set_window_title("Minimax (Remez) vs Least Squares Polynomial Playground")
+        self.fig.suptitle(
+            "Minimax (Remez) vs Least Squares Polynomial Approximation",
+            fontsize=15, fontweight="bold", color=COLORS["text"], y=0.98,
+        )
 
         # main axes: function & approximations
         self.ax1 = self.fig.add_axes([0.08, 0.35, 0.62, 0.58])
