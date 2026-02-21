@@ -1,0 +1,446 @@
+"""
+Minimax (Chebyshev / Remez) Polynomial Approximation Playground
+--------------------------------------------------------------
+Interactive matplotlib app that lets you:
+- choose a function f(x)
+- choose degree n
+- compare:
+    1) minimax (L∞) best-uniform polynomial via a simple Remez algorithm
+    2) least-squares polynomial via numpy.polyfit
+- visualize:
+    - f(x) and both polynomials
+    - error curves
+    - equioscillation points (where error hits ±E and alternates)
+
+Run:
+    python minimax_playground.py
+
+Dependencies:
+    numpy, matplotlib
+"""
+
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.widgets import Slider, RadioButtons, Button, CheckButtons
+
+
+# ---------------------------
+# Functions users can explore
+# ---------------------------
+def get_function(name):
+    if name == "sin(x)":
+        return lambda x: np.sin(x)
+    if name == "exp(x)":
+        return lambda x: np.exp(x)
+    if name == "|x|":
+        return lambda x: np.abs(x)
+    if name == "1/(1+25x^2)":
+        return lambda x: 1.0 / (1.0 + 25.0 * x**2)
+    if name == "tanh(3x)":
+        return lambda x: np.tanh(3.0 * x)
+    raise ValueError("Unknown function")
+
+
+# ---------------------------
+# Utility: Chebyshev points
+# ---------------------------
+def chebyshev_extrema_points(a, b, m):
+    """
+    Chebyshev extrema points (cos-spaced), mapped from [-1,1] to [a,b].
+    Includes endpoints, good for initializing Remez.
+    """
+    k = np.arange(m)
+    x = np.cos(np.pi * k / (m - 1))  # from 1 down to -1
+    # map [-1,1] -> [a,b]
+    return 0.5 * (a + b) + 0.5 * (b - a) * x[::-1]  # increasing order
+
+
+# ---------------------------
+# Find local maxima candidates
+# ---------------------------
+def local_maxima_indices(y):
+    """
+    Return indices i where |y| has a local maximum (simple discrete criterion).
+    Includes endpoints.
+    """
+    ay = np.abs(y)
+    idx = [0]
+    for i in range(1, len(ay) - 1):
+        if ay[i] >= ay[i - 1] and ay[i] >= ay[i + 1]:
+            idx.append(i)
+    idx.append(len(ay) - 1)
+    return np.array(idx, dtype=int)
+
+
+def pick_alternating_extrema(x, err, n_plus_2):
+    """
+    Given grid x and error err(x), pick n+2 extrema points with alternating sign,
+    aiming for large |err|. This is a heuristic but works well for a demo.
+
+    Strategy:
+    - find local maxima candidates of |err|
+    - sort them by |err| descending
+    - greedily pick points that alternate sign and are spread out
+    - if we can't get enough, fall back to evenly spaced points
+    """
+    cand = local_maxima_indices(err)
+    cand = cand[np.argsort(-np.abs(err[cand]))]  # descending by magnitude
+
+    chosen = []
+    chosen_signs = []
+
+    def sgn(v):
+        return 1 if v >= 0 else -1
+
+    for i in cand:
+        if len(chosen) == 0:
+            chosen.append(i)
+            chosen_signs.append(sgn(err[i]))
+            if len(chosen) == n_plus_2:
+                break
+            continue
+
+        # enforce alternating sign
+        if sgn(err[i]) == chosen_signs[-1]:
+            continue
+
+        # avoid picking points extremely close to existing ones
+        if any(abs(i - j) < max(2, len(x) // 200) for j in chosen):
+            continue
+
+        chosen.append(i)
+        chosen_signs.append(sgn(err[i]))
+        if len(chosen) == n_plus_2:
+            break
+
+    # If not enough, try a second pass without spacing constraint
+    if len(chosen) < n_plus_2:
+        for i in cand:
+            if len(chosen) == 0:
+                chosen.append(i)
+                chosen_signs.append(sgn(err[i]))
+            else:
+                if sgn(err[i]) == chosen_signs[-1]:
+                    continue
+                chosen.append(i)
+                chosen_signs.append(sgn(err[i]))
+            if len(chosen) == n_plus_2:
+                break
+
+    # If still not enough, fallback to roughly Chebyshev extrema points on grid
+    if len(chosen) < n_plus_2:
+        fallback = np.linspace(0, len(x) - 1, n_plus_2).astype(int).tolist()
+        chosen = fallback
+
+    chosen = np.array(sorted(set(chosen)), dtype=int)
+
+    # If we ended up with too many due to set(), trim by magnitude but keep order
+    if len(chosen) > n_plus_2:
+        chosen = chosen[np.argsort(-np.abs(err[chosen]))][:n_plus_2]
+        chosen = np.array(sorted(chosen), dtype=int)
+
+    # If too few after set(), just pad with evenly spaced
+    if len(chosen) < n_plus_2:
+        need = n_plus_2 - len(chosen)
+        pad = np.linspace(0, len(x) - 1, n_plus_2).astype(int)
+        # add those not already included
+        for i in pad:
+            if i not in chosen:
+                chosen = np.append(chosen, i)
+                need -= 1
+                if need == 0:
+                    break
+        chosen = np.array(sorted(chosen), dtype=int)
+
+    # Enforce strict count
+    if len(chosen) != n_plus_2:
+        # last-resort exact selection
+        chosen = np.linspace(0, len(x) - 1, n_plus_2).astype(int)
+
+    return chosen
+
+
+# ---------------------------
+# Remez algorithm (demo)
+# ---------------------------
+def remez_minimax_poly(f, a, b, n, grid_N=2000, max_iter=25, tol=1e-8):
+    """
+    Compute minimax (best uniform) polynomial approximation of degree n on [a,b]
+    using a simple Remez exchange algorithm.
+
+    Returns:
+        coeffs (highest power first, numpy poly1d style),
+        E (estimated uniform error),
+        x_ext (extremal points used at the end, length n+2)
+    """
+    m = n + 2
+    x_ext = chebyshev_extrema_points(a, b, m)
+
+    # dense grid for finding extrema
+    xg = np.linspace(a, b, grid_N)
+    fg = f(xg)
+
+    last_E = None
+
+    for _ in range(max_iter):
+        # Build the linear system:
+        # P(x_i) + s_i * E = f(x_i), with s_i alternating ±1
+        # Unknowns: a0..an (n+1) and E (1) => n+2 unknowns
+        s = np.array([1 if (i % 2 == 0) else -1 for i in range(m)], dtype=float)
+
+        # Vandermonde for polynomial coefficients (ascending powers for stability here)
+        V = np.vander(x_ext, N=n + 1, increasing=True)  # columns: x^0 ... x^n
+        A = np.hstack([V, s.reshape(-1, 1)])
+        bvec = f(x_ext)
+
+        sol, *_ = np.linalg.lstsq(A, bvec, rcond=None)
+        a_asc = sol[: n + 1]     # ascending order
+        E = float(sol[-1])
+
+        # Evaluate polynomial on grid
+        # np.polyval expects descending, so reverse
+        coeffs_desc = a_asc[::-1]
+        Pg = np.polyval(coeffs_desc, xg)
+        err = fg - Pg
+
+        # Choose new extremal points from grid error
+        idx = pick_alternating_extrema(xg, err, m)
+        new_x_ext = xg[idx]
+
+        # Convergence check: E and extremal points stable
+        if last_E is not None:
+            if abs(abs(E) - abs(last_E)) < tol and np.max(np.abs(new_x_ext - x_ext)) < 1e-6:
+                x_ext = new_x_ext
+                break
+
+        last_E = E
+        x_ext = new_x_ext
+
+    # Re-solve once more with final x_ext for clean output
+    s = np.array([1 if (i % 2 == 0) else -1 for i in range(m)], dtype=float)
+    V = np.vander(x_ext, N=n + 1, increasing=True)
+    A = np.hstack([V, s.reshape(-1, 1)])
+    bvec = f(x_ext)
+    sol, *_ = np.linalg.lstsq(A, bvec, rcond=None)
+    a_asc = sol[: n + 1]
+    E = float(sol[-1])
+    coeffs_desc = a_asc[::-1]
+    return coeffs_desc, abs(E), x_ext
+
+
+# ---------------------------
+# Least squares polynomial
+# ---------------------------
+def least_squares_poly(f, a, b, n, samples=400):
+    xs = np.linspace(a, b, samples)
+    ys = f(xs)
+    coeffs = np.polyfit(xs, ys, deg=n)
+    return coeffs
+
+
+# ---------------------------
+# Interactive app
+# ---------------------------
+class App:
+    def __init__(self):
+        self.func_names = ["sin(x)", "exp(x)", "|x|", "1/(1+25x^2)", "tanh(3x)"]
+        self.fname = "sin(x)"
+
+        self.a = -1.0
+        self.b = 1.0
+        self.n = 5
+
+        self.grid_N = 2000
+        self.show_ls = True
+        self.show_extrema = True
+
+        self._build_figure()
+        self._update(None)
+
+    def _build_figure(self):
+        self.fig = plt.figure(figsize=(12, 7))
+        self.fig.canvas.manager.set_window_title("Minimax (Remez) vs Least Squares Polynomial Playground")
+
+        # main axes: function & approximations
+        self.ax1 = self.fig.add_axes([0.08, 0.35, 0.62, 0.58])
+        self.ax1.set_title("Function and Polynomial Approximations")
+        self.ax1.set_xlabel("x")
+        self.ax1.set_ylabel("y")
+
+        # error axes
+        self.ax2 = self.fig.add_axes([0.08, 0.08, 0.62, 0.20])
+        self.ax2.set_title("Error: f(x) - P(x)")
+        self.ax2.set_xlabel("x")
+        self.ax2.set_ylabel("error")
+
+        # controls
+        ax_radio = self.fig.add_axes([0.75, 0.62, 0.22, 0.30])
+        self.radio = RadioButtons(ax_radio, self.func_names, active=self.func_names.index(self.fname))
+
+        ax_deg = self.fig.add_axes([0.75, 0.52, 0.22, 0.03])
+        self.s_deg = Slider(ax_deg, "degree n", 0, 20, valinit=self.n, valstep=1)
+
+        ax_a = self.fig.add_axes([0.75, 0.46, 0.22, 0.03])
+        self.s_a = Slider(ax_a, "a", -5.0, 0.0, valinit=self.a)
+
+        ax_b = self.fig.add_axes([0.75, 0.40, 0.22, 0.03])
+        self.s_b = Slider(ax_b, "b", 0.0, 5.0, valinit=self.b)
+
+        ax_chk = self.fig.add_axes([0.75, 0.24, 0.22, 0.12])
+        self.chk = CheckButtons(ax_chk, ["show least squares", "show equioscillation pts"], [self.show_ls, self.show_extrema])
+
+        ax_btn = self.fig.add_axes([0.75, 0.16, 0.22, 0.05])
+        self.btn = Button(ax_btn, "Recompute")
+
+        ax_help = self.fig.add_axes([0.75, 0.02, 0.22, 0.12])
+        ax_help.axis("off")
+        ax_help.text(
+            0, 1,
+            "How to read this:\n"
+            "- Minimax tries to flatten the worst\n"
+            "  error peak (L\u221e).\n"
+            "- Error curve should 'bounce' between\n"
+            "  +E and -E at ~n+2 points.\n"
+            "- Least squares fits the average; can\n"
+            "  have a bigger worst spike.\n",
+            va="top"
+        )
+
+        # connect events
+        self.radio.on_clicked(self._update)
+        self.s_deg.on_changed(self._update)
+        self.s_a.on_changed(self._update)
+        self.s_b.on_changed(self._update)
+        self.chk.on_clicked(self._toggle)
+        self.btn.on_clicked(self._update)
+
+        # placeholders for lines
+        self.l_f = None
+        self.l_m = None
+        self.l_ls = None
+        self.l_em = None
+        self.l_els = None
+        self.ext_scatter = None
+        self.hline_pos = None
+        self.hline_neg = None
+
+        self.status = self.fig.text(0.08, 0.315, "", fontsize=10)
+
+    def _toggle(self, label):
+        if label == "show least squares":
+            self.show_ls = not self.show_ls
+        elif label == "show equioscillation pts":
+            self.show_extrema = not self.show_extrema
+        self._update(None)
+
+    def _update(self, _):
+        self.fname = self.radio.value_selected
+        f = get_function(self.fname)
+
+        self.n = int(self.s_deg.val)
+        a = float(self.s_a.val)
+        b = float(self.s_b.val)
+        if b <= a + 1e-6:
+            b = a + 1e-6
+
+        self.a, self.b = a, b
+
+        x = np.linspace(a, b, self.grid_N)
+        y = f(x)
+
+        # Compute minimax polynomial (Remez)
+        try:
+            coeffs_m, E, x_ext = remez_minimax_poly(f, a, b, self.n, grid_N=self.grid_N)
+            pm = np.polyval(coeffs_m, x)
+            em = y - pm
+            remez_ok = True
+        except Exception as e:
+            # If Remez fails (can happen for weird settings), fall back
+            coeffs_m = np.zeros(self.n + 1)
+            E = np.nan
+            pm = np.zeros_like(x)
+            em = y - pm
+            x_ext = np.array([])
+            remez_ok = False
+            remez_err = str(e)
+
+        # Least squares
+        if self.show_ls:
+            coeffs_ls = least_squares_poly(f, a, b, self.n)
+            pls = np.polyval(coeffs_ls, x)
+            els = y - pls
+        else:
+            coeffs_ls = None
+            pls = None
+            els = None
+
+        # Clear axes
+        self.ax1.cla()
+        self.ax2.cla()
+
+        self.ax1.set_title("Function and Polynomial Approximations")
+        self.ax1.set_xlabel("x")
+        self.ax1.set_ylabel("y")
+
+        self.ax2.set_title("Error: f(x) - P(x)")
+        self.ax2.set_xlabel("x")
+        self.ax2.set_ylabel("error")
+
+        # Plot function & approximations
+        self.ax1.plot(x, y, label=f"f(x) = {self.fname}")
+        self.ax1.plot(x, pm, label=f"minimax degree {self.n}")
+
+        if self.show_ls and pls is not None:
+            self.ax1.plot(x, pls, label=f"least squares degree {self.n}", linestyle="--")
+
+        self.ax1.legend(loc="best")
+
+        # Plot errors
+        self.ax2.plot(x, em, label="minimax error")
+        if self.show_ls and els is not None:
+            self.ax2.plot(x, els, label="least squares error", linestyle="--")
+
+        # Show +/-E for minimax
+        if np.isfinite(E):
+            self.ax2.axhline(E, linestyle=":", linewidth=1)
+            self.ax2.axhline(-E, linestyle=":", linewidth=1)
+
+        # Equioscillation points
+        if self.show_extrema and remez_ok and len(x_ext) > 0:
+            yext = f(x_ext) - np.polyval(coeffs_m, x_ext)
+            self.ax2.scatter(x_ext, yext, s=35, zorder=5, label="(approx) equioscillation pts")
+
+        self.ax2.legend(loc="best")
+
+        # Status text: compare worst-case errors
+        worst_m = float(np.max(np.abs(em)))
+        if self.show_ls and els is not None:
+            worst_ls = float(np.max(np.abs(els)))
+            msg = (
+                f"Interval [{a:.3g}, {b:.3g}] | degree n={self.n}\n"
+                f"Minimax (Remez) max|error| \u2248 {worst_m:.3e}  (E \u2248 {E:.3e})\n"
+                f"Least squares max|error| \u2248 {worst_ls:.3e}\n"
+                f"Tip: In minimax, error curve should hit ~\u00b1E at ~n+2 points with alternating sign."
+            )
+        else:
+            msg = (
+                f"Interval [{a:.3g}, {b:.3g}] | degree n={self.n}\n"
+                f"Minimax (Remez) max|error| \u2248 {worst_m:.3e}  (E \u2248 {E:.3e})\n"
+                f"Tip: In minimax, error curve should hit ~\u00b1E at ~n+2 points with alternating sign."
+            )
+
+        if not remez_ok:
+            msg += f"\nRemez warning: {remez_err}"
+
+        self.status.set_text(msg)
+
+        self.fig.canvas.draw_idle()
+
+
+def main():
+    App()
+    plt.show()
+
+
+if __name__ == "__main__":
+    main()
