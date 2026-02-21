@@ -23,6 +23,26 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider, RadioButtons, Button, CheckButtons
 
+# ---------------------------
+# Theme & color palette
+# ---------------------------
+plt.style.use("dark_background")
+
+COLORS = {
+    "bg": "#1e1e2e",
+    "surface": "#2a2a3d",
+    "text": "#cdd6f4",
+    "subtext": "#a6adc8",
+    "accent1": "#89b4fa",   # blue — f(x)
+    "accent2": "#f38ba8",   # pink — minimax
+    "accent3": "#a6e3a1",   # green — least squares
+    "accent4": "#f9e2af",   # yellow — equioscillation pts
+    "grid": "#45475a",
+    "widget_track": "#313244",
+    "widget_active": "#74c7ec",
+    "border": "#585b70",
+}
+
 
 # ---------------------------
 # Functions users can explore
