@@ -421,43 +421,65 @@ class App:
             pls = None
             els = None
 
-        # Clear axes
-        self.ax1.cla()
-        self.ax2.cla()
+        # Clear and restyle axes
+        for ax in (self.ax1, self.ax2):
+            ax.cla()
+            ax.set_facecolor(COLORS["surface"])
+            ax.grid(True, alpha=0.2, linestyle="--", color=COLORS["grid"])
+            for spine in ("top", "right"):
+                ax.spines[spine].set_visible(False)
+            for spine in ("bottom", "left"):
+                ax.spines[spine].set_color(COLORS["border"])
+            ax.tick_params(colors=COLORS["subtext"])
 
-        self.ax1.set_title("Function and Polynomial Approximations")
-        self.ax1.set_xlabel("x")
-        self.ax1.set_ylabel("y")
+        self.ax1.set_title("Function and Polynomial Approximations", color=COLORS["text"])
+        self.ax1.set_xlabel("x", color=COLORS["subtext"])
+        self.ax1.set_ylabel("y", color=COLORS["subtext"])
 
-        self.ax2.set_title("Error: f(x) - P(x)")
-        self.ax2.set_xlabel("x")
-        self.ax2.set_ylabel("error")
+        self.ax2.set_title("Error: f(x) \u2212 P(x)", color=COLORS["text"])
+        self.ax2.set_xlabel("x", color=COLORS["subtext"])
+        self.ax2.set_ylabel("error", color=COLORS["subtext"])
 
-        # Plot function & approximations
-        self.ax1.plot(x, y, label=f"f(x) = {self.fname}")
-        self.ax1.plot(x, pm, label=f"minimax degree {self.n}")
+        # Plot function & approximations (themed line styles)
+        self.ax1.plot(x, y, color=COLORS["accent1"], linewidth=2.2, alpha=0.85,
+                      label=f"f(x) = {self.fname}")
+        self.ax1.plot(x, pm, color=COLORS["accent2"], linewidth=1.6,
+                      label=f"minimax degree {self.n}")
 
         if self.show_ls and pls is not None:
-            self.ax1.plot(x, pls, label=f"least squares degree {self.n}", linestyle="--")
+            self.ax1.plot(x, pls, color=COLORS["accent3"], linewidth=1.6,
+                          linestyle="--", label=f"least squares degree {self.n}")
 
-        self.ax1.legend(loc="best")
+        self.ax1.legend(loc="best", fancybox=True, framealpha=0.7,
+                        edgecolor=COLORS["border"], facecolor=COLORS["surface"])
 
-        # Plot errors
-        self.ax2.plot(x, em, label="minimax error")
+        # Plot errors with shaded bands
+        self.ax2.plot(x, em, color=COLORS["accent2"], linewidth=1.4, label="minimax error")
+        self.ax2.fill_between(x, em, 0, color=COLORS["accent2"], alpha=0.12)
+
         if self.show_ls and els is not None:
-            self.ax2.plot(x, els, label="least squares error", linestyle="--")
+            self.ax2.plot(x, els, color=COLORS["accent3"], linewidth=1.4,
+                          linestyle="--", label="least squares error")
+            self.ax2.fill_between(x, els, 0, color=COLORS["accent3"], alpha=0.08)
 
-        # Show +/-E for minimax
+        # Show +/-E reference lines with labels
         if np.isfinite(E):
-            self.ax2.axhline(E, linestyle=":", linewidth=1)
-            self.ax2.axhline(-E, linestyle=":", linewidth=1)
+            self.ax2.axhline(E, linestyle=":", linewidth=1, color=COLORS["accent4"], alpha=0.7)
+            self.ax2.axhline(-E, linestyle=":", linewidth=1, color=COLORS["accent4"], alpha=0.7)
+            self.ax2.text(b, E, " +E", va="bottom", ha="left", fontsize=8,
+                          color=COLORS["accent4"], clip_on=False)
+            self.ax2.text(b, -E, " \u2212E", va="top", ha="left", fontsize=8,
+                          color=COLORS["accent4"], clip_on=False)
 
-        # Equioscillation points
+        # Equioscillation points (diamond markers)
         if self.show_extrema and remez_ok and len(x_ext) > 0:
             yext = f(x_ext) - np.polyval(coeffs_m, x_ext)
-            self.ax2.scatter(x_ext, yext, s=35, zorder=5, label="(approx) equioscillation pts")
+            self.ax2.scatter(x_ext, yext, s=55, zorder=5, marker="D",
+                             color=COLORS["accent4"], edgecolors="white",
+                             linewidths=0.8, label="equioscillation pts")
 
-        self.ax2.legend(loc="best")
+        self.ax2.legend(loc="best", fancybox=True, framealpha=0.7,
+                        edgecolor=COLORS["border"], facecolor=COLORS["surface"])
 
         # Status text: compare worst-case errors
         worst_m = float(np.max(np.abs(em)))
