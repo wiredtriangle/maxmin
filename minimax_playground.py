@@ -21,7 +21,39 @@ Dependencies:
 
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
 from matplotlib.widgets import Slider, RadioButtons, Button, CheckButtons
+
+# ---------------------------
+# Theme & color palette
+# ---------------------------
+plt.style.use("dark_background")
+
+plt.rcParams.update({
+    "font.family": "monospace",
+    "font.size": 11,
+    "axes.titlesize": 13,
+    "axes.titleweight": "bold",
+    "axes.labelsize": 11,
+    "xtick.labelsize": 9,
+    "ytick.labelsize": 9,
+    "legend.fontsize": 9,
+})
+
+COLORS = {
+    "bg": "#1e1e2e",
+    "surface": "#2a2a3d",
+    "text": "#cdd6f4",
+    "subtext": "#a6adc8",
+    "accent1": "#89b4fa",   # blue — f(x)
+    "accent2": "#f38ba8",   # pink — minimax
+    "accent3": "#a6e3a1",   # green — least squares
+    "accent4": "#f9e2af",   # yellow — equioscillation pts
+    "grid": "#45475a",
+    "widget_track": "#313244",
+    "widget_active": "#74c7ec",
+    "border": "#585b70",
+}
 
 
 # ---------------------------
@@ -258,52 +290,72 @@ class App:
         self._update(None)
 
     def _build_figure(self):
-        self.fig = plt.figure(figsize=(12, 7))
+        self.fig = plt.figure(figsize=(13, 8), facecolor=COLORS["bg"])
         self.fig.canvas.manager.set_window_title("Minimax (Remez) vs Least Squares Polynomial Playground")
+        self.fig.suptitle(
+            "Minimax (Remez) vs Least Squares Polynomial Approximation",
+            fontsize=15, fontweight="bold", color=COLORS["text"], y=0.98,
+        )
 
-        # main axes: function & approximations
-        self.ax1 = self.fig.add_axes([0.08, 0.35, 0.62, 0.58])
-        self.ax1.set_title("Function and Polynomial Approximations")
-        self.ax1.set_xlabel("x")
-        self.ax1.set_ylabel("y")
+        # GridSpec: 2 rows for plots (left), controls stacked (right)
+        gs = gridspec.GridSpec(
+            2, 2, figure=self.fig,
+            width_ratios=[3, 1], height_ratios=[3, 1],
+            left=0.07, right=0.72, bottom=0.13, top=0.92,
+            hspace=0.38, wspace=0.05,
+        )
 
-        # error axes
-        self.ax2 = self.fig.add_axes([0.08, 0.08, 0.62, 0.20])
-        self.ax2.set_title("Error: f(x) - P(x)")
-        self.ax2.set_xlabel("x")
-        self.ax2.set_ylabel("error")
+        self.ax1 = self.fig.add_subplot(gs[0, 0])
+        self.ax1.set_facecolor(COLORS["surface"])
 
-        # controls
-        ax_radio = self.fig.add_axes([0.75, 0.62, 0.22, 0.30])
+        self.ax2 = self.fig.add_subplot(gs[1, 0])
+        self.ax2.set_facecolor(COLORS["surface"])
+
+        # Right-side controls (manual axes positions for widgets)
+        ax_radio = self.fig.add_axes([0.75, 0.60, 0.22, 0.32])
+        ax_radio.set_facecolor(COLORS["surface"])
         self.radio = RadioButtons(ax_radio, self.func_names, active=self.func_names.index(self.fname))
 
         ax_deg = self.fig.add_axes([0.75, 0.52, 0.22, 0.03])
-        self.s_deg = Slider(ax_deg, "degree n", 0, 20, valinit=self.n, valstep=1)
+        self.s_deg = Slider(
+            ax_deg, "degree n", 0, 20, valinit=self.n, valstep=1,
+            color=COLORS["widget_active"], track_color=COLORS["widget_track"],
+        )
 
         ax_a = self.fig.add_axes([0.75, 0.46, 0.22, 0.03])
-        self.s_a = Slider(ax_a, "a", -5.0, 0.0, valinit=self.a)
+        self.s_a = Slider(
+            ax_a, "a", -5.0, 0.0, valinit=self.a,
+            color=COLORS["widget_active"], track_color=COLORS["widget_track"],
+        )
 
         ax_b = self.fig.add_axes([0.75, 0.40, 0.22, 0.03])
-        self.s_b = Slider(ax_b, "b", 0.0, 5.0, valinit=self.b)
+        self.s_b = Slider(
+            ax_b, "b", 0.0, 5.0, valinit=self.b,
+            color=COLORS["widget_active"], track_color=COLORS["widget_track"],
+        )
 
         ax_chk = self.fig.add_axes([0.75, 0.24, 0.22, 0.12])
+        ax_chk.set_facecolor(COLORS["surface"])
         self.chk = CheckButtons(ax_chk, ["show least squares", "show equioscillation pts"], [self.show_ls, self.show_extrema])
 
         ax_btn = self.fig.add_axes([0.75, 0.16, 0.22, 0.05])
-        self.btn = Button(ax_btn, "Recompute")
+        self.btn = Button(ax_btn, "Recompute", color=COLORS["surface"], hovercolor=COLORS["grid"])
 
         ax_help = self.fig.add_axes([0.75, 0.02, 0.22, 0.12])
+        ax_help.set_facecolor(COLORS["surface"])
         ax_help.axis("off")
         ax_help.text(
-            0, 1,
-            "How to read this:\n"
-            "- Minimax tries to flatten the worst\n"
-            "  error peak (L\u221e).\n"
-            "- Error curve should 'bounce' between\n"
-            "  +E and -E at ~n+2 points.\n"
-            "- Least squares fits the average; can\n"
-            "  have a bigger worst spike.\n",
-            va="top"
+            0.05, 0.95,
+            "\u2022 Minimax flattens the worst\n"
+            "  error peak (L\u221e norm).\n"
+            "\u2022 Error curve 'bounces' between\n"
+            "  +E and \u2212E at ~n+2 points.\n"
+            "\u2022 Least squares minimizes average\n"
+            "  error; can have bigger peaks.",
+            va="top", fontsize=9, fontfamily="monospace",
+            color=COLORS["subtext"],
+            bbox=dict(boxstyle="round,pad=0.4", facecolor=COLORS["surface"],
+                      edgecolor=COLORS["border"], alpha=0.9),
         )
 
         # connect events
@@ -314,17 +366,12 @@ class App:
         self.chk.on_clicked(self._toggle)
         self.btn.on_clicked(self._update)
 
-        # placeholders for lines
-        self.l_f = None
-        self.l_m = None
-        self.l_ls = None
-        self.l_em = None
-        self.l_els = None
-        self.ext_scatter = None
-        self.hline_pos = None
-        self.hline_neg = None
-
-        self.status = self.fig.text(0.08, 0.315, "", fontsize=10)
+        self.status = self.fig.text(
+            0.07, 0.005, "", fontsize=8, color=COLORS["subtext"],
+            fontfamily="monospace", va="bottom",
+            bbox=dict(boxstyle="round,pad=0.3", facecolor=COLORS["surface"],
+                      edgecolor=COLORS["border"], alpha=0.9),
+        )
 
     def _toggle(self, label):
         if label == "show least squares":
@@ -374,43 +421,65 @@ class App:
             pls = None
             els = None
 
-        # Clear axes
-        self.ax1.cla()
-        self.ax2.cla()
+        # Clear and restyle axes
+        for ax in (self.ax1, self.ax2):
+            ax.cla()
+            ax.set_facecolor(COLORS["surface"])
+            ax.grid(True, alpha=0.2, linestyle="--", color=COLORS["grid"])
+            for spine in ("top", "right"):
+                ax.spines[spine].set_visible(False)
+            for spine in ("bottom", "left"):
+                ax.spines[spine].set_color(COLORS["border"])
+            ax.tick_params(colors=COLORS["subtext"])
 
-        self.ax1.set_title("Function and Polynomial Approximations")
-        self.ax1.set_xlabel("x")
-        self.ax1.set_ylabel("y")
+        self.ax1.set_title("Function and Polynomial Approximations", color=COLORS["text"])
+        self.ax1.set_xlabel("x", color=COLORS["subtext"])
+        self.ax1.set_ylabel("y", color=COLORS["subtext"])
 
-        self.ax2.set_title("Error: f(x) - P(x)")
-        self.ax2.set_xlabel("x")
-        self.ax2.set_ylabel("error")
+        self.ax2.set_title("Error: f(x) \u2212 P(x)", color=COLORS["text"])
+        self.ax2.set_xlabel("x", color=COLORS["subtext"])
+        self.ax2.set_ylabel("error", color=COLORS["subtext"])
 
-        # Plot function & approximations
-        self.ax1.plot(x, y, label=f"f(x) = {self.fname}")
-        self.ax1.plot(x, pm, label=f"minimax degree {self.n}")
+        # Plot function & approximations (themed line styles)
+        self.ax1.plot(x, y, color=COLORS["accent1"], linewidth=2.2, alpha=0.85,
+                      label=f"f(x) = {self.fname}")
+        self.ax1.plot(x, pm, color=COLORS["accent2"], linewidth=1.6,
+                      label=f"minimax degree {self.n}")
 
         if self.show_ls and pls is not None:
-            self.ax1.plot(x, pls, label=f"least squares degree {self.n}", linestyle="--")
+            self.ax1.plot(x, pls, color=COLORS["accent3"], linewidth=1.6,
+                          linestyle="--", label=f"least squares degree {self.n}")
 
-        self.ax1.legend(loc="best")
+        self.ax1.legend(loc="best", fancybox=True, framealpha=0.7,
+                        edgecolor=COLORS["border"], facecolor=COLORS["surface"])
 
-        # Plot errors
-        self.ax2.plot(x, em, label="minimax error")
+        # Plot errors with shaded bands
+        self.ax2.plot(x, em, color=COLORS["accent2"], linewidth=1.4, label="minimax error")
+        self.ax2.fill_between(x, em, 0, color=COLORS["accent2"], alpha=0.12)
+
         if self.show_ls and els is not None:
-            self.ax2.plot(x, els, label="least squares error", linestyle="--")
+            self.ax2.plot(x, els, color=COLORS["accent3"], linewidth=1.4,
+                          linestyle="--", label="least squares error")
+            self.ax2.fill_between(x, els, 0, color=COLORS["accent3"], alpha=0.08)
 
-        # Show +/-E for minimax
+        # Show +/-E reference lines with labels
         if np.isfinite(E):
-            self.ax2.axhline(E, linestyle=":", linewidth=1)
-            self.ax2.axhline(-E, linestyle=":", linewidth=1)
+            self.ax2.axhline(E, linestyle=":", linewidth=1, color=COLORS["accent4"], alpha=0.7)
+            self.ax2.axhline(-E, linestyle=":", linewidth=1, color=COLORS["accent4"], alpha=0.7)
+            self.ax2.text(b, E, " +E", va="bottom", ha="left", fontsize=8,
+                          color=COLORS["accent4"], clip_on=False)
+            self.ax2.text(b, -E, " \u2212E", va="top", ha="left", fontsize=8,
+                          color=COLORS["accent4"], clip_on=False)
 
-        # Equioscillation points
+        # Equioscillation points (diamond markers)
         if self.show_extrema and remez_ok and len(x_ext) > 0:
             yext = f(x_ext) - np.polyval(coeffs_m, x_ext)
-            self.ax2.scatter(x_ext, yext, s=35, zorder=5, label="(approx) equioscillation pts")
+            self.ax2.scatter(x_ext, yext, s=55, zorder=5, marker="D",
+                             color=COLORS["accent4"], edgecolors="white",
+                             linewidths=0.8, label="equioscillation pts")
 
-        self.ax2.legend(loc="best")
+        self.ax2.legend(loc="best", fancybox=True, framealpha=0.7,
+                        edgecolor=COLORS["border"], facecolor=COLORS["surface"])
 
         # Status text: compare worst-case errors
         worst_m = float(np.max(np.abs(em)))
