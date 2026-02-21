@@ -301,8 +301,8 @@ class App:
         gs = gridspec.GridSpec(
             2, 2, figure=self.fig,
             width_ratios=[3, 1], height_ratios=[3, 1],
-            left=0.07, right=0.72, bottom=0.08, top=0.92,
-            hspace=0.35, wspace=0.05,
+            left=0.07, right=0.72, bottom=0.13, top=0.92,
+            hspace=0.38, wspace=0.05,
         )
 
         self.ax1 = self.fig.add_subplot(gs[0, 0])
@@ -367,10 +367,10 @@ class App:
         self.btn.on_clicked(self._update)
 
         self.status = self.fig.text(
-            0.07, 0.04, "", fontsize=9, color=COLORS["subtext"],
-            fontfamily="monospace",
-            bbox=dict(boxstyle="round,pad=0.4", facecolor=COLORS["surface"],
-                      edgecolor=COLORS["border"], alpha=0.8),
+            0.07, 0.005, "", fontsize=8, color=COLORS["subtext"],
+            fontfamily="monospace", va="bottom",
+            bbox=dict(boxstyle="round,pad=0.3", facecolor=COLORS["surface"],
+                      edgecolor=COLORS["border"], alpha=0.9),
         )
 
     def _toggle(self, label):
