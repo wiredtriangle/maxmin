@@ -28,6 +28,17 @@ from matplotlib.widgets import Slider, RadioButtons, Button, CheckButtons
 # ---------------------------
 plt.style.use("dark_background")
 
+plt.rcParams.update({
+    "font.family": "monospace",
+    "font.size": 11,
+    "axes.titlesize": 13,
+    "axes.titleweight": "bold",
+    "axes.labelsize": 11,
+    "xtick.labelsize": 9,
+    "ytick.labelsize": 9,
+    "legend.fontsize": 9,
+})
+
 COLORS = {
     "bg": "#1e1e2e",
     "surface": "#2a2a3d",
