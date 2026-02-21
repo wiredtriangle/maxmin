@@ -21,6 +21,7 @@ Dependencies:
 
 import numpy as np
 import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
 from matplotlib.widgets import Slider, RadioButtons, Button, CheckButtons
 
 # ---------------------------
@@ -296,49 +297,65 @@ class App:
             fontsize=15, fontweight="bold", color=COLORS["text"], y=0.98,
         )
 
-        # main axes: function & approximations
-        self.ax1 = self.fig.add_axes([0.08, 0.35, 0.62, 0.58])
-        self.ax1.set_title("Function and Polynomial Approximations")
-        self.ax1.set_xlabel("x")
-        self.ax1.set_ylabel("y")
+        # GridSpec: 2 rows for plots (left), controls stacked (right)
+        gs = gridspec.GridSpec(
+            2, 2, figure=self.fig,
+            width_ratios=[3, 1], height_ratios=[3, 1],
+            left=0.07, right=0.72, bottom=0.08, top=0.92,
+            hspace=0.35, wspace=0.05,
+        )
 
-        # error axes
-        self.ax2 = self.fig.add_axes([0.08, 0.08, 0.62, 0.20])
-        self.ax2.set_title("Error: f(x) - P(x)")
-        self.ax2.set_xlabel("x")
-        self.ax2.set_ylabel("error")
+        self.ax1 = self.fig.add_subplot(gs[0, 0])
+        self.ax1.set_facecolor(COLORS["surface"])
 
-        # controls
-        ax_radio = self.fig.add_axes([0.75, 0.62, 0.22, 0.30])
+        self.ax2 = self.fig.add_subplot(gs[1, 0])
+        self.ax2.set_facecolor(COLORS["surface"])
+
+        # Right-side controls (manual axes positions for widgets)
+        ax_radio = self.fig.add_axes([0.75, 0.60, 0.22, 0.32])
+        ax_radio.set_facecolor(COLORS["surface"])
         self.radio = RadioButtons(ax_radio, self.func_names, active=self.func_names.index(self.fname))
 
         ax_deg = self.fig.add_axes([0.75, 0.52, 0.22, 0.03])
-        self.s_deg = Slider(ax_deg, "degree n", 0, 20, valinit=self.n, valstep=1)
+        self.s_deg = Slider(
+            ax_deg, "degree n", 0, 20, valinit=self.n, valstep=1,
+            color=COLORS["widget_active"], track_color=COLORS["widget_track"],
+        )
 
         ax_a = self.fig.add_axes([0.75, 0.46, 0.22, 0.03])
-        self.s_a = Slider(ax_a, "a", -5.0, 0.0, valinit=self.a)
+        self.s_a = Slider(
+            ax_a, "a", -5.0, 0.0, valinit=self.a,
+            color=COLORS["widget_active"], track_color=COLORS["widget_track"],
+        )
 
         ax_b = self.fig.add_axes([0.75, 0.40, 0.22, 0.03])
-        self.s_b = Slider(ax_b, "b", 0.0, 5.0, valinit=self.b)
+        self.s_b = Slider(
+            ax_b, "b", 0.0, 5.0, valinit=self.b,
+            color=COLORS["widget_active"], track_color=COLORS["widget_track"],
+        )
 
         ax_chk = self.fig.add_axes([0.75, 0.24, 0.22, 0.12])
+        ax_chk.set_facecolor(COLORS["surface"])
         self.chk = CheckButtons(ax_chk, ["show least squares", "show equioscillation pts"], [self.show_ls, self.show_extrema])
 
         ax_btn = self.fig.add_axes([0.75, 0.16, 0.22, 0.05])
-        self.btn = Button(ax_btn, "Recompute")
+        self.btn = Button(ax_btn, "Recompute", color=COLORS["surface"], hovercolor=COLORS["grid"])
 
         ax_help = self.fig.add_axes([0.75, 0.02, 0.22, 0.12])
+        ax_help.set_facecolor(COLORS["surface"])
         ax_help.axis("off")
         ax_help.text(
-            0, 1,
-            "How to read this:\n"
-            "- Minimax tries to flatten the worst\n"
-            "  error peak (L\u221e).\n"
-            "- Error curve should 'bounce' between\n"
-            "  +E and -E at ~n+2 points.\n"
-            "- Least squares fits the average; can\n"
-            "  have a bigger worst spike.\n",
-            va="top"
+            0.05, 0.95,
+            "\u2022 Minimax flattens the worst\n"
+            "  error peak (L\u221e norm).\n"
+            "\u2022 Error curve 'bounces' between\n"
+            "  +E and \u2212E at ~n+2 points.\n"
+            "\u2022 Least squares minimizes average\n"
+            "  error; can have bigger peaks.",
+            va="top", fontsize=9, fontfamily="monospace",
+            color=COLORS["subtext"],
+            bbox=dict(boxstyle="round,pad=0.4", facecolor=COLORS["surface"],
+                      edgecolor=COLORS["border"], alpha=0.9),
         )
 
         # connect events
@@ -349,17 +366,12 @@ class App:
         self.chk.on_clicked(self._toggle)
         self.btn.on_clicked(self._update)
 
-        # placeholders for lines
-        self.l_f = None
-        self.l_m = None
-        self.l_ls = None
-        self.l_em = None
-        self.l_els = None
-        self.ext_scatter = None
-        self.hline_pos = None
-        self.hline_neg = None
-
-        self.status = self.fig.text(0.08, 0.315, "", fontsize=10)
+        self.status = self.fig.text(
+            0.07, 0.04, "", fontsize=9, color=COLORS["subtext"],
+            fontfamily="monospace",
+            bbox=dict(boxstyle="round,pad=0.4", facecolor=COLORS["surface"],
+                      edgecolor=COLORS["border"], alpha=0.8),
+        )
 
     def _toggle(self, label):
         if label == "show least squares":
